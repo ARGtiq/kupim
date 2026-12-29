@@ -1,0 +1,16 @@
+{
+  "name": "Купим",
+  "short_name": "Купим",
+  "description": "Общий список покупок по ссылке",
+  "start_url": "/kupim/",
+  "scope": "/kupim/",
+  "display": "standalone",
+  "background_color": "#12140f",
+  "theme_color": "#12140f",
+  "lang": "ru",
+  "icons": [
+    { "src": "/kupim/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/kupim/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/kupim/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
