@@ -9,5 +9,11 @@ declare module "virtual:grok-og-identity" {
       banner?: string;
       color?: string;
     };
+    pwa?: {
+      icons?: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
+      theme?: string;
+      description?: string;
+      lang?: string;
+    };
   };
 }

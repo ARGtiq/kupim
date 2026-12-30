@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Menu, Plus, X } from "lucide-react";
+import { Menu, Moon, Plus, Sun, X } from "lucide-react";
 import { createList, listSummaries, type ListSummary } from "@/lib/lists.functions";
 import { rememberList } from "@/lib/recent";
 
@@ -49,6 +49,7 @@ export function AppMenu() {
 
   const shops = rows.filter((row) => row.kind === "shop");
   const tasks = rows.filter((row) => row.kind === "tasks");
+  const { light, toggleTheme } = useTheme(open);
 
   return (
     <>
@@ -78,6 +79,14 @@ export function AppMenu() {
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-auto px-4 py-4">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="mb-6 flex h-12 w-full items-center justify-between rounded-2xl border border-line bg-surface px-3 text-base text-fg"
+              >
+                <span>{light ? "Тёмная тема" : "Светлая тема"}</span>
+                {light ? <Moon className="size-4" aria-hidden="true" /> : <Sun className="size-4" aria-hidden="true" />}
+              </button>
               <Section
                 title="Покупки"
                 empty="Списков пока нет."
@@ -105,6 +114,24 @@ export function AppMenu() {
       ) : null}
     </>
   );
+}
+
+function useTheme(open: boolean) {
+  const [light, setLight] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setLight(document.documentElement.classList.contains("light"));
+  }, [open]);
+  function toggleTheme() {
+    const next = !document.documentElement.classList.contains("light");
+    document.documentElement.classList.toggle("light", next);
+    localStorage.setItem("kupim.theme", next ? "light" : "dark");
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", next ? "#f6f1e6" : "#12140f");
+    setLight(next);
+  }
+  return { light, toggleTheme };
 }
 
 function Section({

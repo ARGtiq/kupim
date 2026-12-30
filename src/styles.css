@@ -13,6 +13,18 @@
   --color-ink: #1a120e;
 }
 
+html.light {
+  color-scheme: light;
+  --color-bg: #f6f1e6;
+  --color-surface: #fffdf8;
+  --color-raised: #efe8da;
+  --color-fg: #1c2118;
+  --color-muted: #6e685c;
+  --color-line: #e0d6c4;
+  --color-accent: #e25d32;
+  --color-ink: #1a120e;
+}
+
 @layer base {
   html {
     background: var(--color-bg);

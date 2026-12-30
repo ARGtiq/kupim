@@ -13,7 +13,16 @@ export declare function renderInstallPageHtml(
   template: string,
   context?: { host?: string | null; url?: string | null },
 ): string;
-export declare function renderWebManifest(hostHeader: string | null | undefined): string;
+export declare function renderWebManifest(
+  hostHeader: string | null | undefined,
+  identity?: {
+    name?: string;
+    icons?: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
+    theme?: string;
+    description?: string;
+    lang?: string;
+  },
+): string;
 export declare function grokPwaHeadTags(appName?: string): Array<[string, string]>;
 export declare const GROK_EXTENSIONS_SCRIPT_SRC: string;
 export declare function readGrokProjectId(): string;
@@ -45,7 +54,15 @@ export type GrokHeadContext = {
 
 export declare function readOgSite(cwd?: string): OgSite;
 export declare function ogCardPublicPath(cwd?: string): string;
-export declare function snapshotOgIdentity(cwd?: string): { site: OgSite };
+export declare function snapshotOgIdentity(cwd?: string): {
+  site: OgSite;
+  pwa?: {
+    icons?: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
+    theme?: string;
+    description?: string;
+    lang?: string;
+  };
+};
 export declare function customOgAssetPath(cwd?: string): string;
 export declare function resolveOgCardAsset(site?: OgSite, cwd?: string): string;
 export declare function ogServiceUrl(): string;

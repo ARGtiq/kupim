@@ -53,7 +53,17 @@ function serveGrokPwa(middlewares) {
     }
 
     if (pathOnly === "/__grok/manifest.webmanifest" || pathOnly === "/__grok/manifest.json") {
-      const body = Buffer.from(renderWebManifest(requestHost(req)), "utf8");
+      const identity = snapshotOgIdentity(process.cwd());
+      const body = Buffer.from(
+        renderWebManifest(requestHost(req), {
+          name: identity.site?.title,
+          icons: identity.pwa?.icons,
+          theme: identity.pwa?.theme,
+          description: identity.pwa?.description,
+          lang: identity.pwa?.lang,
+        }),
+        "utf8",
+      );
       res.statusCode = 200;
       res.setHeader("content-type", "application/manifest+json; charset=utf-8");
       res.setHeader("cache-control", "no-cache");

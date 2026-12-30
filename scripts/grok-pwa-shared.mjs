@@ -157,25 +157,34 @@ export function renderInstallPageHtml(template, { host, url } = {}) {
     .replaceAll("{{APP_URL}}", escapeHtml(stripInstallParams(url)));
 }
 
-export function renderWebManifest(hostHeader) {
-  const name = appNameFromHost(hostHeader);
+export function renderWebManifest(hostHeader, identity = {}) {
+  const name = String(identity.name ?? "").trim() || appNameFromHost(hostHeader);
+  const icons =
+    Array.isArray(identity.icons) && identity.icons.length > 0
+      ? identity.icons
+      : [
+          {
+            src: "/__grok/icon-180.png",
+            sizes: "180x180",
+            type: "image/png",
+          },
+        ];
+  const theme = /^#[0-9a-fA-F]{6}$/.test(String(identity.theme ?? ""))
+    ? identity.theme
+    : "#000000";
   return JSON.stringify(
     {
       name,
       short_name: name,
+      description: String(identity.description ?? "").trim() || undefined,
+      lang: String(identity.lang ?? "").trim() || undefined,
       id: "/",
       start_url: "/",
       scope: "/",
       display: "standalone",
-      background_color: "#000000",
-      theme_color: "#000000",
-      icons: [
-        {
-          src: "/__grok/icon-180.png",
-          sizes: "180x180",
-          type: "image/png",
-        },
-      ],
+      background_color: theme,
+      theme_color: theme,
+      icons,
     },
     null,
     2,
@@ -286,7 +295,32 @@ export function snapshotOgIdentity(cwd = process.cwd()) {
   if (existsSync(join(cwd, "public/x-banner.jpg"))) {
     site.banner = site.banner || "/x-banner.jpg";
   }
-  return { site };
+  const icons = [];
+  if (existsSync(join(cwd, "public/icon-192.png"))) {
+    icons.push({ src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" });
+  }
+  if (existsSync(join(cwd, "public/icon-512.png"))) {
+    icons.push({ src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" });
+  }
+  if (existsSync(join(cwd, "public/icon-maskable.png"))) {
+    icons.push({
+      src: "/icon-maskable.png",
+      sizes: "512x512",
+      type: "image/png",
+      purpose: "maskable",
+    });
+  }
+  return {
+    site,
+    pwa: icons.length
+      ? {
+          icons,
+          theme: "#12140f",
+          description: "Общий список покупок по ссылке",
+          lang: "ru",
+        }
+      : {},
+  };
 }
 
 export function customOgAssetPath(cwd = process.cwd()) {
@@ -451,7 +485,7 @@ export function injectGrokPwaHead(html, ctx = {}) {
   const missing = grokPwaHeadTags(appName)
     .filter(([key]) => {
       if (key === "manifest") return !next.includes('href="/__grok/manifest.webmanifest"');
-      if (key === "apple-touch-icon") return !next.includes('href="/__grok/icon-180.png"');
+      if (key === "apple-touch-icon") return !/rel="apple-touch-icon"/i.test(next);
       return !next.includes(`name="${key}"`);
     })
     .map(([, tag]) => tag);
