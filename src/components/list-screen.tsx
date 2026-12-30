@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Check, ChevronDown, Copy, Minus, Plus, Search, Share2, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Minus, Plus, Search, Share2, Trash2, X } from "lucide-react";
+import { AppMenu } from "@/components/app-menu";
+import { ShareSheet } from "@/components/share-sheet";
 import {
   AISLES,
   PRODUCTS,
@@ -97,8 +99,6 @@ export function ListScreen({ id, initial }: { id: string; initial: ListView | nu
   const [shareOpen, setShareOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [catalogQuery, setCatalogQuery] = useState("");
-  const [href, setHref] = useState("");
-  const [copied, setCopied] = useState(false);
   const [note, setNote] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const titleFocus = useRef(false);
@@ -106,8 +106,10 @@ export function ListScreen({ id, initial }: { id: string; initial: ListView | nu
   const writeSeq = useRef(0);
 
   useEffect(() => {
-    setHref(window.location.href);
-  }, [id]);
+    if (data?.kind === "tasks") {
+      void navigate({ to: "/t/$id", params: { id: data.slug || data.id }, replace: true });
+    }
+  }, [data, navigate]);
 
   useEffect(() => {
     if (!titleFocus.current && data) setTitle(data.title);
@@ -235,28 +237,6 @@ export function ListScreen({ id, initial }: { id: string; initial: ListView | nu
     await run(() => renameList({ data: { id: data.id, title: next } }));
   }
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(href);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-      setNote("Скопируйте ссылку вручную.");
-    }
-  }
-
-  async function nativeShare() {
-    if (!navigator.share) {
-      await copyLink();
-      return;
-    }
-    try {
-      await navigator.share({ title: title || "Купим", url: href });
-    } catch {
-      /* dismissed */
-    }
-  }
-
   if (missing || !data) {
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-4">
@@ -278,8 +258,9 @@ export function ListScreen({ id, initial }: { id: string; initial: ListView | nu
 
   return (
     <main className="mx-auto min-h-dvh w-full max-w-lg pb-16">
-      <header className="sticky top-0 z-20 border-b border-line bg-bg">
+      <header className="sticky top-0 z-20 border-b border-line bg-bg pt-14">
         <div className="flex items-center gap-2 px-4 py-3">
+          <AppMenu />
           <Link to="/" className="font-display text-2xl leading-none text-fg">
             Купим
           </Link>
@@ -306,10 +287,7 @@ export function ListScreen({ id, initial }: { id: string; initial: ListView | nu
             <button
               type="button"
               aria-label="Поделиться"
-              onClick={() => {
-                setCopied(false);
-                setShareOpen(true);
-              }}
+              onClick={() => setShareOpen(true)}
               className="flex size-10 items-center justify-center rounded-full bg-raised text-fg"
             >
               <Share2 className="size-4" aria-hidden="true" />
@@ -569,41 +547,13 @@ export function ListScreen({ id, initial }: { id: string; initial: ListView | nu
       </div>
 
       {shareOpen ? (
-        <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-bg/80 px-4 pb-6"
-          onClick={() => setShareOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-line bg-surface p-4"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <p className="text-sm text-muted">Ссылка на список</p>
-            <p className="mt-2 break-all text-sm text-fg">{href}</p>
-            <div className="mt-4 flex gap-2">
-              <button
-                type="button"
-                onClick={() => void copyLink()}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent font-semibold text-ink"
-              >
-                <Copy className="size-4" aria-hidden="true" />
-                {copied ? "Скопировано" : "Копировать"}
-              </button>
-              <button
-                type="button"
-                onClick={() => void nativeShare()}
-                className="h-12 rounded-2xl bg-raised px-4 text-fg"
-              >
-                Отправить
-              </button>
-            </div>
-          </div>
-        </div>
+        <ShareSheet list={data} path="l" onClose={() => setShareOpen(false)} onSaved={setData} />
       ) : null}
 
       {catalogOpen ? (
         <div className="fixed inset-0 z-40 flex justify-center bg-bg">
           <div className="flex h-dvh w-full max-w-lg flex-col">
-            <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+            <div className="flex items-center gap-2 border-b border-line px-4 pt-14 pb-3">
               <h2 className="font-display text-2xl text-fg">Каталог</h2>
               <button
                 type="button"

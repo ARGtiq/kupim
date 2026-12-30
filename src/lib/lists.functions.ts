@@ -3,6 +3,8 @@ import { AISLES, type AisleId, normalizeQuery } from "@/lib/catalog";
 import { getSql, type Sql } from "@/lib/db";
 
 const ID_RE = /^[A-Za-z0-9_-]{8,32}$/;
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])?$/;
+const RESERVED = new Set(["tasks", "task", "api", "l", "t", "kupim"]);
 const UNIT_SET = new Set(["шт", "кг", "г", "л", "мл", "уп"]);
 const AISLE_SET = new Set<string>(AISLES.map((aisle) => aisle.id));
 
@@ -16,11 +18,22 @@ export type ListItem = {
   position: number;
 };
 
+export type ListKind = "shop" | "tasks";
+
 export type ListView = {
   id: string;
   title: string;
+  kind: ListKind;
+  slug: string | null;
   groupByAisle: boolean;
   items: ListItem[];
+};
+
+export type ListSummary = {
+  id: string;
+  title: string;
+  kind: ListKind;
+  slug: string | null;
 };
 
 type ItemRow = {
@@ -58,10 +71,22 @@ function readName(value: unknown): string {
   return name;
 }
 
-function readTitle(value: unknown): string {
-  if (typeof value !== "string") return "Покупки";
+function isKey(value: string): boolean {
+  return ID_RE.test(value) || SLUG_RE.test(value);
+}
+
+function readSlug(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string") return null;
+  const slug = value.trim().toLowerCase().replace(/\s+/g, "-");
+  if (!SLUG_RE.test(slug) || RESERVED.has(slug)) return null;
+  return slug;
+}
+
+function readTitle(value: unknown, fallback = "Покупки"): string {
+  if (typeof value !== "string") return fallback;
   const title = value.replace(/\s+/g, " ").trim().slice(0, 80);
-  return title || "Покупки";
+  return title || fallback;
 }
 
 function readQty(value: unknown): string | null {
@@ -85,21 +110,33 @@ function readAisle(value: unknown): AisleId {
   return "other";
 }
 
-async function loadList(sql: Sql, id: string): Promise<ListView | null> {
-  const lists = await sql<{ id: string; title: string; group_by_aisle: boolean }>`
-    select id, title, group_by_aisle from lists where id = ${id}
+async function loadList(sql: Sql, key: string): Promise<ListView | null> {
+  const lists = await sql<{
+    id: string;
+    title: string;
+    group_by_aisle: boolean;
+    kind: string | null;
+    slug: string | null;
+  }>`
+    select id, title, group_by_aisle, kind, slug
+    from lists
+    where id = ${key} or slug = ${key}
+    limit 1
   `;
   const list = lists[0];
   if (!list) return null;
   const rows = await sql<ItemRow>`
     select id, name, aisle, qty, unit, checked, position
     from items
-    where list_id = ${id}
+    where list_id = ${list.id}
     order by position asc, id asc
   `;
+  const kind: ListKind = list.kind === "tasks" ? "tasks" : "shop";
   return {
     id: list.id,
     title: list.title,
+    kind,
+    slug: list.slug,
     groupByAisle: list.group_by_aisle === true,
     items: rows.map((row) => ({
       id: row.id,
@@ -116,24 +153,88 @@ async function loadList(sql: Sql, id: string): Promise<ListView | null> {
 export const getList = createServerFn({ method: "GET" })
   .validator((input: unknown): { id: string } => {
     const record = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
-    return { id: typeof record.id === "string" ? record.id : "" };
+    return { id: typeof record.id === "string" && isKey(record.id) ? record.id : "" };
   })
   .handler(async ({ data }): Promise<ListView | null> => {
-    if (!ID_RE.test(data.id)) return null;
+    if (!isKey(data.id)) return null;
     const sql = await getSql();
     return loadList(sql, data.id);
   });
 
 export const createList = createServerFn({ method: "POST" })
-  .validator((input: unknown): { title: string } => {
+  .validator((input: unknown): { title: string; kind: ListKind } => {
     const record = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
-    return { title: readTitle(record.title) };
+    const kind: ListKind = record.kind === "tasks" ? "tasks" : "shop";
+    return { title: readTitle(record.title, kind === "tasks" ? "Задачи" : "Покупки"), kind };
   })
   .handler(async ({ data }) => {
     const sql = await getSql();
     const id = makeId();
-    await sql`insert into lists (id, title) values (${id}, ${data.title})`;
-    return { id, title: data.title };
+    await sql`insert into lists (id, title, kind) values (${id}, ${data.title}, ${data.kind})`;
+    return { id, title: data.title, kind: data.kind };
+  });
+
+export const listSummaries = createServerFn({ method: "GET" })
+  .handler(async (): Promise<ListSummary[]> => {
+    const sql = await getSql();
+    const rows = await sql<{ id: string; title: string; kind: string | null; slug: string | null }>`
+      select id, title, kind, slug
+      from lists
+      order by updated_at desc
+      limit 80
+    `;
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      kind: row.kind === "tasks" ? "tasks" : "shop",
+      slug: row.slug,
+    }));
+  });
+
+export const setSlug = createServerFn({ method: "POST" })
+  .validator((input: unknown): { id: string; slug: string } => {
+    const record = asRecord(input);
+    return { id: readId(record.id), slug: typeof record.slug === "string" ? record.slug : "" };
+  })
+  .handler(async ({ data }): Promise<{ ok: true; list: ListView } | { ok: false; error: string }> => {
+    const slug = readSlug(data.slug);
+    if (data.slug.trim() && !slug) {
+      return { ok: false, error: "Латиница, цифры и дефис, от 3 символов." };
+    }
+    const sql = await getSql();
+    if (slug) {
+      const taken = await sql<{ id: string }>`
+        select id from lists where slug = ${slug} and id <> ${data.id} limit 1
+      `;
+      if (taken[0]) return { ok: false, error: "Такая ссылка уже занята." };
+    }
+    await sql`update lists set slug = ${slug}, updated_at = now() where id = ${data.id}`;
+    const list = await loadList(sql, data.id);
+    if (!list) return { ok: false, error: "Список не найден." };
+    return { ok: true, list };
+  });
+
+export const addTask = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const record = asRecord(input);
+    return { listId: readId(record.listId), name: readName(record.name) };
+  })
+  .handler(async ({ data }): Promise<ListView | null> => {
+    const sql = await getSql();
+    const existing = await sql<{ id: string }>`
+      select id from lists where id = ${data.listId} and kind = 'tasks'
+    `;
+    if (!existing[0]) return null;
+    const positions = await sql<{ next: number | string }>`
+      select coalesce(max(position), 0) + 1 as next from items where list_id = ${data.listId}
+    `;
+    const position = Number(positions[0]?.next ?? 1);
+    await sql`
+      insert into items (id, list_id, name, aisle, position)
+      values (${makeId()}, ${data.listId}, ${data.name}, ${"other"}, ${position})
+    `;
+    await sql`update lists set updated_at = now() where id = ${data.listId}`;
+    return loadList(sql, data.listId);
   });
 
 export const renameList = createServerFn({ method: "POST" })
