@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Menu, Moon, Plus, Sun, X } from "lucide-react";
-import { createList, listSummaries, type ListSummary } from "@/lib/lists.functions";
-import { rememberList } from "@/lib/recent";
+import { createList, getList, type ListSummary } from "@/lib/lists.functions";
+import { readRecent, rememberList } from "@/lib/recent";
 
 export function AppMenu() {
   const navigate = useNavigate();
@@ -15,7 +15,16 @@ export function AppMenu() {
   useEffect(() => {
     if (!open) return;
     let cancel = false;
-    void listSummaries()
+    void Promise.all(
+      readRecent().map(async (entry) => {
+        try {
+          return await getList({ data: { id: entry.id } });
+        } catch {
+          return entry.kind ? { id: entry.id, title: entry.title, kind: entry.kind, slug: null } : null;
+        }
+      }),
+    )
+      .then((loaded) => loaded.filter((row): row is NonNullable<typeof row> => row !== null))
       .then((next) => {
         if (!cancel) setRows(next);
       })
@@ -160,7 +169,7 @@ function Section({
       <ul className="mt-2 flex flex-col gap-2">
         {rows.map((row) => {
           const to = row.kind === "tasks" ? "/t/$id" : "/l/$id";
-          const id = row.slug || row.id;
+          const id = row.id;
           const href = row.kind === "tasks" ? `/t/${id}` : `/l/${id}`;
           const current = path === href;
           return (

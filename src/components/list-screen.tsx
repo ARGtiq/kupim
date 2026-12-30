@@ -117,7 +117,7 @@ export function ListScreen({ id, initial }: { id: string; initial: ListView | nu
 
   useEffect(() => {
     if (!data) return;
-    rememberList({ id: data.id, title: data.title });
+    rememberList({ id: data.id, title: data.title, kind: data.kind });
   }, [data]);
 
   useEffect(() => {

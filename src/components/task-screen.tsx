@@ -40,7 +40,7 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
   }, [initial, navigate]);
 
   useEffect(() => {
-    if (data) rememberList({ id: data.id, title: data.title });
+    if (data) rememberList({ id: data.id, title: data.title, kind: data.kind });
   }, [data]);
 
   useEffect(() => {

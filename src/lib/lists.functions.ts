@@ -4,7 +4,6 @@ import { getSql, type Sql } from "@/lib/db";
 
 const ID_RE = /^[A-Za-z0-9_-]{8,32}$/;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])?$/;
-const RESERVED = new Set(["tasks", "task", "api", "l", "t", "kupim"]);
 const UNIT_SET = new Set(["шт", "кг", "г", "л", "мл", "уп"]);
 const AISLE_SET = new Set<string>(AISLES.map((aisle) => aisle.id));
 
@@ -62,7 +61,7 @@ type ItemRow = {
 };
 
 function makeId(): string {
-  const bytes = new Uint8Array(12);
+  const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -88,14 +87,6 @@ function readName(value: unknown): string {
 
 function isKey(value: string): boolean {
   return ID_RE.test(value) || SLUG_RE.test(value);
-}
-
-function readSlug(value: unknown): string | null {
-  if (value == null || value === "") return null;
-  if (typeof value !== "string") return null;
-  const slug = value.trim().toLowerCase().replace(/\s+/g, "-");
-  if (!SLUG_RE.test(slug) || RESERVED.has(slug)) return null;
-  return slug;
 }
 
 function readTitle(value: unknown, fallback = "Покупки"): string {
@@ -141,6 +132,7 @@ async function loadList(sql: Sql, key: string): Promise<ListView | null> {
     select id, title, group_by_aisle, kind, slug
     from lists
     where id = ${key} or slug = ${key}
+    order by (id = ${key}) desc
     limit 1
   `;
   const list = lists[0];
@@ -202,44 +194,14 @@ export const createList = createServerFn({ method: "POST" })
   });
 
 export const listSummaries = createServerFn({ method: "GET" })
-  .handler(async (): Promise<ListSummary[]> => {
-    const sql = await getSql();
-    const rows = await sql<{ id: string; title: string; kind: string | null; slug: string | null }>`
-      select id, title, kind, slug
-      from lists
-      order by updated_at desc
-      limit 80
-    `;
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      kind: row.kind === "tasks" ? "tasks" : "shop",
-      slug: row.slug,
-    }));
-  });
+  .handler(async (): Promise<ListSummary[]> => []);
 
 export const setSlug = createServerFn({ method: "POST" })
-  .validator((input: unknown): { id: string; slug: string } => {
-    const record = asRecord(input);
-    return { id: readId(record.id), slug: typeof record.slug === "string" ? record.slug : "" };
-  })
-  .handler(async ({ data }): Promise<{ ok: true; list: ListView } | { ok: false; error: string }> => {
-    const slug = readSlug(data.slug);
-    if (data.slug.trim() && !slug) {
-      return { ok: false, error: "Латиница, цифры и дефис, от 3 символов." };
-    }
-    const sql = await getSql();
-    if (slug) {
-      const taken = await sql<{ id: string }>`
-        select id from lists where slug = ${slug} and id <> ${data.id} limit 1
-      `;
-      if (taken[0]) return { ok: false, error: "Такая ссылка уже занята." };
-    }
-    await sql`update lists set slug = ${slug}, updated_at = now() where id = ${data.id}`;
-    const list = await loadList(sql, data.id);
-    if (!list) return { ok: false, error: "Список не найден." };
-    return { ok: true, list };
-  });
+  .validator((input: unknown) => asRecord(input))
+  .handler(async (): Promise<{ ok: false; error: string }> => ({
+    ok: false,
+    error: "Используйте длинную приватную ссылку. Старые короткие ссылки сохраняются.",
+  }));
 
 export const addTask = createServerFn({ method: "POST" })
   .validator((input: unknown) => {

@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
@@ -142,6 +142,62 @@ function authPopupPlugin(): Plugin {
   };
 }
 
+// Mirror the deployed API middleware in Vite development (Nitro is off there).
+function ilcheckApiPlugin(): Plugin {
+  return {
+    name: "ilcheck:api-v1",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        if ((req.url ?? "").split("?")[0] !== "/api/ilcheck/v1") {
+          next();
+          return;
+        }
+        try {
+          const method = req.method ?? "GET";
+          const headers = new Headers();
+          for (const [key, value] of Object.entries(req.headers)) {
+            if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(",") : value);
+          }
+          const chunks: Buffer[] = [];
+          let size = 0;
+          if (method === "POST") {
+            for await (const chunk of req) {
+              const body = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+              size += body.length;
+              if (size > 16384) {
+                res.statusCode = 400;
+                res.setHeader("content-type", "application/json");
+                res.setHeader("cache-control", "no-store");
+                res.end(JSON.stringify({ ok: false, error: "BAD_REQUEST", version: 1 }));
+                return;
+              }
+              chunks.push(body);
+            }
+          }
+          const request = new Request("http://localhost:8080/api/ilcheck/v1", {
+            method,
+            headers,
+            ...(method === "POST" ? { body: new Uint8Array(Buffer.concat(chunks)) } : {}),
+          });
+          const mod = (await server.ssrLoadModule("/src/lib/ilcheck-endpoint.ts")) as {
+            ilcheckEndpoint: (req: Request) => Promise<Response>;
+          };
+          const result = await mod.ilcheckEndpoint(request);
+          res.statusCode = result.status;
+          result.headers.forEach((value, key) => res.setHeader(key, value));
+          res.end(Buffer.from(await result.arrayBuffer()));
+        } catch {
+          res.statusCode = 503;
+          res.setHeader("content-type", "application/json");
+          res.setHeader("cache-control", "no-store");
+          res.end(JSON.stringify({ ok: false, error: "UNAVAILABLE", version: 1 }));
+        }
+      });
+    },
+  };
+}
+
 // `0.0.0.0:8080` is the live-preview contract — don't change host/port.
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
@@ -159,6 +215,7 @@ export default defineConfig(({ command, isPreview }) => ({
   resolve: { tsconfigPaths: true },
   plugins: [
     pgliteBootstrapPlugin(),
+    ilcheckApiPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
     authPopupPlugin(),
     // Dev-only /__app-env, read by scripts/check-auth-invariant.mjs.
@@ -175,6 +232,17 @@ export default defineConfig(({ command, isPreview }) => ({
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
             serverDir: "./server",
+            hooks: {
+              compiled() {
+                const dest = join(process.cwd(), ".vercel/output/functions/__server.func/_libs");
+                const src = join(process.cwd(), "node_modules/@electric-sql/pglite/dist");
+                if (!existsSync(dest)) return;
+                for (const name of ["pglite.wasm", "pglite.data", "initdb.wasm"]) {
+                  const from = join(src, name);
+                  if (existsSync(from)) copyFileSync(from, join(dest, name));
+                }
+              },
+            },
           }),
         ]
       : []),

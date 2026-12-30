@@ -15,6 +15,8 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "referrer", content: "no-referrer" },
+      { name: "robots", content: "noindex,nofollow" },
       { title: APP_NAME },
       {
         name: "description",
