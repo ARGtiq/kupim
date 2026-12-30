@@ -8,6 +8,21 @@ const RESERVED = new Set(["tasks", "task", "api", "l", "t", "kupim"]);
 const UNIT_SET = new Set(["шт", "кг", "г", "л", "мл", "уп"]);
 const AISLE_SET = new Set<string>(AISLES.map((aisle) => aisle.id));
 
+export const TASK_CATEGORIES = [
+  { id: "home", label: "Дом" },
+  { id: "family", label: "Семья" },
+  { id: "work", label: "Работа" },
+  { id: "health", label: "Здоровье" },
+  { id: "errand", label: "Дела" },
+  { id: "car", label: "Авто" },
+  { id: "money", label: "Деньги" },
+  { id: "other", label: "Другое" },
+] as const;
+
+export type TaskCategoryId = (typeof TASK_CATEGORIES)[number]["id"];
+
+const CATEGORY_SET = new Set<string>(TASK_CATEGORIES.map((category) => category.id));
+
 export type ListItem = {
   id: string;
   name: string;
@@ -110,6 +125,11 @@ function readAisle(value: unknown): AisleId {
   return "other";
 }
 
+function readCategory(value: unknown): TaskCategoryId {
+  if (typeof value === "string" && CATEGORY_SET.has(value)) return value as TaskCategoryId;
+  return "errand";
+}
+
 async function loadList(sql: Sql, key: string): Promise<ListView | null> {
   const lists = await sql<{
     id: string;
@@ -141,7 +161,14 @@ async function loadList(sql: Sql, key: string): Promise<ListView | null> {
     items: rows.map((row) => ({
       id: row.id,
       name: row.name,
-      aisle: AISLE_SET.has(row.aisle) ? row.aisle : "other",
+      aisle:
+        kind === "tasks"
+          ? CATEGORY_SET.has(row.aisle)
+            ? row.aisle
+            : "other"
+          : AISLE_SET.has(row.aisle)
+            ? row.aisle
+            : "other",
       qty: row.qty,
       unit: row.unit && UNIT_SET.has(row.unit) ? row.unit : null,
       checked: row.checked === true,
@@ -217,7 +244,7 @@ export const setSlug = createServerFn({ method: "POST" })
 export const addTask = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const record = asRecord(input);
-    return { listId: readId(record.listId), name: readName(record.name) };
+    return { listId: readId(record.listId), name: readName(record.name), category: readCategory(record.category) };
   })
   .handler(async ({ data }): Promise<ListView | null> => {
     const sql = await getSql();
@@ -231,7 +258,30 @@ export const addTask = createServerFn({ method: "POST" })
     const position = Number(positions[0]?.next ?? 1);
     await sql`
       insert into items (id, list_id, name, aisle, position)
-      values (${makeId()}, ${data.listId}, ${data.name}, ${"other"}, ${position})
+      values (${makeId()}, ${data.listId}, ${data.name}, ${data.category}, ${position})
+    `;
+    await sql`update lists set updated_at = now() where id = ${data.listId}`;
+    return loadList(sql, data.listId);
+  });
+
+export const setTaskCategory = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const record = asRecord(input);
+    return {
+      listId: readId(record.listId),
+      itemId: readId(record.itemId),
+      category: readCategory(record.category),
+    };
+  })
+  .handler(async ({ data }): Promise<ListView | null> => {
+    const sql = await getSql();
+    const existing = await sql<{ id: string }>`
+      select id from lists where id = ${data.listId} and kind = 'tasks'
+    `;
+    if (!existing[0]) return null;
+    await sql`
+      update items set aisle = ${data.category}
+      where id = ${data.itemId} and list_id = ${data.listId}
     `;
     await sql`update lists set updated_at = now() where id = ${data.listId}`;
     return loadList(sql, data.listId);

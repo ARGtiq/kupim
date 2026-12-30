@@ -10,8 +10,12 @@ import {
   getList,
   removeItem,
   renameList,
+  setTaskCategory,
+  TASK_CATEGORIES,
   toggleItem,
+  type ListItem,
   type ListView,
+  type TaskCategoryId,
 } from "@/lib/lists.functions";
 import { forgetList, rememberList } from "@/lib/recent";
 
@@ -21,6 +25,7 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
   const [missing, setMissing] = useState(initial == null);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [draft, setDraft] = useState("");
+  const [category, setCategory] = useState<TaskCategoryId>("errand");
   const [openDone, setOpenDone] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -83,6 +88,7 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
 
   const open = data.items.filter((item) => !item.checked);
   const done = data.items.filter((item) => item.checked);
+  const groups = groupTasks(open);
 
   return (
     <main className="mx-auto min-h-dvh w-full max-w-lg pb-16">
@@ -125,7 +131,7 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
               const name = draft.trim();
               if (!name) return;
               setDraft("");
-              void run(() => addTask({ data: { listId: data.id, name } }));
+              void run(() => addTask({ data: { listId: data.id, name, category } }));
             }}
           >
             <input
@@ -143,6 +149,21 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
               <Plus className="size-5" aria-hidden="true" />
             </button>
           </form>
+          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+            {TASK_CATEGORIES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={category === item.id}
+                onClick={() => setCategory(item.id)}
+                className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ${
+                  category === item.id ? "bg-accent text-ink" : "bg-raised text-muted"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -151,29 +172,26 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
         {open.length === 0 ? (
           <p className="rounded-2xl border border-line bg-surface px-4 py-6 text-muted">Задач нет. Добавьте первую.</p>
         ) : (
-          <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
-            {open.map((item) => (
-              <li key={item.id} className="flex min-h-14 items-center gap-2 border-t border-line px-2 first:border-t-0">
-                <button
-                  type="button"
-                  aria-label={`Готово ${item.name}`}
-                  onClick={() => void run(() => toggleItem({ data: { listId: data.id, itemId: item.id } }))}
-                  className="flex size-12 items-center justify-center"
-                >
-                  <span className="size-6 rounded-full border border-line" />
-                </button>
-                <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                <button
-                  type="button"
-                  aria-label="Удалить"
-                  onClick={() => void run(() => removeItem({ data: { listId: data.id, itemId: item.id } }))}
-                  className="flex size-10 items-center justify-center text-muted"
-                >
-                  <Trash2 className="size-4" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          groups.map((group) => (
+            <section key={group.id}>
+              <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted uppercase">{group.label}</h2>
+              <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
+                {group.items.map((item) => (
+                  <TaskRow
+                    key={item.id}
+                    item={item}
+                    onToggle={() => void run(() => toggleItem({ data: { listId: data.id, itemId: item.id } }))}
+                    onRemove={() => void run(() => removeItem({ data: { listId: data.id, itemId: item.id } }))}
+                    onCategory={(next) =>
+                      void run(() =>
+                        setTaskCategory({ data: { listId: data.id, itemId: item.id, category: next } }),
+                      )
+                    }
+                  />
+                ))}
+              </ul>
+            </section>
+          ))
         )}
         {done.length > 0 ? (
           <section className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -195,7 +213,10 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
                         <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />
                       </span>
                     </button>
-                    <span className="min-w-0 flex-1 truncate text-muted line-through">{item.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-muted line-through">
+                      {item.name}
+                      <span className="ml-2 text-xs no-underline">{categoryLabel(item.aisle)}</span>
+                    </span>
                   </li>
                 ))}
                 <li className="px-4 pb-3">
@@ -242,5 +263,70 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
         <ShareSheet list={data} path="t" onClose={() => setShareOpen(false)} onSaved={setData} />
       ) : null}
     </main>
+  );
+}
+
+function categoryLabel(id: string): string {
+  return TASK_CATEGORIES.find((item) => item.id === id)?.label ?? "Другое";
+}
+
+function groupTasks(items: ListItem[]) {
+  const buckets = new Map<string, ListItem[]>();
+  for (const item of items) {
+    const key = TASK_CATEGORIES.some((itemCategory) => itemCategory.id === item.aisle) ? item.aisle : "other";
+    const bucket = buckets.get(key) ?? [];
+    bucket.push(item);
+    buckets.set(key, bucket);
+  }
+  return TASK_CATEGORIES.filter((itemCategory) => buckets.has(itemCategory.id)).map((itemCategory) => ({
+    id: itemCategory.id,
+    label: itemCategory.label,
+    items: buckets.get(itemCategory.id) ?? [],
+  }));
+}
+
+function TaskRow({
+  item,
+  onToggle,
+  onRemove,
+  onCategory,
+}: {
+  item: ListItem;
+  onToggle: () => void;
+  onRemove: () => void;
+  onCategory: (category: TaskCategoryId) => void;
+}) {
+  return (
+    <li className="flex min-h-14 items-center gap-1 border-t border-line px-2 first:border-t-0">
+      <button
+        type="button"
+        aria-label={`Готово ${item.name}`}
+        onClick={onToggle}
+        className="flex size-12 shrink-0 items-center justify-center"
+      >
+        <span className="size-6 rounded-full border border-line" />
+      </button>
+      <span className="min-w-0 flex-1 truncate">{item.name}</span>
+      <select
+        aria-label={`Категория ${item.name}`}
+        value={TASK_CATEGORIES.some((itemCategory) => itemCategory.id === item.aisle) ? item.aisle : "other"}
+        onChange={(event) => onCategory(event.target.value as TaskCategoryId)}
+        className="h-9 max-w-28 rounded-full bg-raised px-2 text-xs text-fg"
+      >
+        {TASK_CATEGORIES.map((itemCategory) => (
+          <option key={itemCategory.id} value={itemCategory.id}>
+            {itemCategory.label}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        aria-label="Удалить"
+        onClick={onRemove}
+        className="flex size-10 shrink-0 items-center justify-center text-muted"
+      >
+        <Trash2 className="size-4" aria-hidden="true" />
+      </button>
+    </li>
   );
 }
