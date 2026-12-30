@@ -2,12 +2,16 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { TelegramBridge } from "@/components/telegram-bridge";
+import { resolvePublicHost } from "@/lib/og/public-host";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "Купим";
 
 export const Route = createRootRoute({
-  head: () => ({
+  head: () => {
+    const host = resolvePublicHost(typeof window !== "undefined" ? window.location.host : undefined);
+    const xBanner = host ? `https://${host}/x-banner.jpg` : "";
+    return {
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
@@ -17,6 +21,7 @@ export const Route = createRootRoute({
         content: "Общий список покупок по ссылке: каталог, галочки, купленное внизу.",
       },
       { name: "theme-color", content: "#12140f" },
+      ...(xBanner ? [{ property: "x:game:image", content: xBanner }] : []),
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
@@ -30,7 +35,8 @@ export const Route = createRootRoute({
         href: "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Manrope:wght@400;500;600;700&display=swap",
       },
     ],
-  }),
+    };
+  },
   component: () => (
     <html lang="ru" suppressHydrationWarning>
       <head>
