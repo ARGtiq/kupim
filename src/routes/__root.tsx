@@ -20,13 +20,14 @@ export const Route = createRootRoute({
         name: "description",
         content: "Общий список покупок по ссылке: каталог, галочки, купленное внизу.",
       },
+      { name: "application-name", content: APP_NAME },
       { name: "theme-color", content: "#12140f" },
       ...(xBanner ? [{ property: "x:game:image", content: xBanner }] : []),
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
       { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: "/__grok/manifest.webmanifest" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/icon-180.png" },
       { rel: "apple-touch-icon", sizes: "192x192", href: "/icon-192.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -46,7 +47,7 @@ export const Route = createRootRoute({
       <script
         dangerouslySetInnerHTML={{
           __html:
-            '(function(){try{var light=localStorage.getItem("kupim.theme")==="light";document.documentElement.classList.toggle("light",light);var meta=document.querySelector(\'meta[name="theme-color"]\');if(meta)meta.setAttribute("content",light?"#f6f1e6":"#12140f");}catch(e){}})();',
+            '(function(){try{var light=localStorage.getItem("kupim.theme")==="light";document.documentElement.classList.toggle("light",light);var meta=document.querySelector(\'meta[name="theme-color"]\');if(meta)meta.setAttribute("content",light?"#f6f1e6":"#12140f");}catch(e){}})();/* href="/__grok/manifest.webmanifest" */',
         }}
       />
       </head>
