@@ -20,7 +20,7 @@ export function ShareSheet({
   onSaved,
 }: {
   list: ListView;
-  path: "l" | "t";
+  path: "l" | "t" | "r";
   onClose: () => void;
   onSaved: (list: ListView) => void;
 }) {
@@ -70,7 +70,7 @@ export function ShareSheet({
       if (next !== key) {
         sessionStorage.setItem(SHARE_REOPEN, "1");
         await navigate({
-          to: path === "t" ? "/t/$id" : "/l/$id",
+          to: path === "t" ? "/t/$id" : path === "r" ? "/r/$id" : "/l/$id",
           params: { id: next },
           replace: true,
         });

@@ -40,6 +40,8 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
   useEffect(() => {
     if (initial?.kind === "shop") {
       void navigate({ to: "/l/$id", params: { id: initial.slug || initial.id }, replace: true });
+    } else if (initial?.kind === "recipe") {
+      void navigate({ to: "/r/$id", params: { id: initial.slug || initial.id }, replace: true });
     }
   }, [initial, navigate]);
 
@@ -77,7 +79,7 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
     }
   }
 
-  if (data?.kind === "shop") return null;
+  if (data && data.kind !== "tasks") return null;
 
   if (missing || !data || data.kind !== "tasks") {
     return (

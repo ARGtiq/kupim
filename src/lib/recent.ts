@@ -1,6 +1,6 @@
 const KEY = "kupim.recent";
 
-export type RecentList = { id: string; title: string; kind?: "shop" | "tasks" };
+export type RecentList = { id: string; title: string; kind?: "shop" | "tasks" | "recipe" };
 
 export function readRecent(): RecentList[] {
   if (typeof window === "undefined") return [];

@@ -42,7 +42,7 @@ function bumpQty(qty: string | null, dir: 1 | -1, unit: string | null): string |
   const base = Number.isFinite(current) ? current : 0;
   const next = dir > 0 && base === 0 ? 1 : Math.round((base + dir * step) * 10) / 10;
   if (next <= 0) return null;
-  if (next > 999) return "999";
+  if (next > 9999) return "9999";
   return String(next);
 }
 
@@ -112,6 +112,8 @@ export function ListScreen({ id, initial }: { id: string; initial: ListView | nu
   useEffect(() => {
     if (data?.kind === "tasks") {
       void navigate({ to: "/t/$id", params: { id: data.slug || data.id }, replace: true });
+    } else if (data?.kind === "recipe") {
+      void navigate({ to: "/r/$id", params: { id: data.slug || data.id }, replace: true });
     }
   }, [data, navigate]);
 
@@ -240,6 +242,8 @@ export function ListScreen({ id, initial }: { id: string; initial: ListView | nu
     if (next === data.title) return;
     await run(() => renameList({ data: { id: data.id, title: next } }));
   }
+
+  if (data && data.kind !== "shop") return null;
 
   if (missing || !data) {
     return (

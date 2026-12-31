@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Menu, Moon, Plus, Sun, X } from "lucide-react";
-import { createList, getList, type ListSummary } from "@/lib/lists.functions";
+import { createFromTemplate, createList, getList, type ListSummary } from "@/lib/lists.functions";
+import { RECIPE_TEMPLATES } from "@/lib/recipes";
 import { readRecent, rememberList } from "@/lib/recent";
 
 export function AppMenu() {
@@ -9,7 +10,7 @@ export function AppMenu() {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<ListSummary[]>([]);
-  const [pending, setPending] = useState<"shop" | "tasks" | null>(null);
+  const [pending, setPending] = useState<"shop" | "tasks" | "recipe" | null>(null);
   const [note, setNote] = useState("");
 
   useEffect(() => {
@@ -36,18 +37,18 @@ export function AppMenu() {
     };
   }, [open]);
 
-  async function make(kind: "shop" | "tasks") {
+  async function make(kind: "shop" | "tasks" | "recipe") {
     if (pending) return;
     setPending(kind);
     setNote("");
     try {
       const created = await createList({
-        data: { title: kind === "tasks" ? "Задачи" : "Покупки", kind },
+        data: { title: kind === "tasks" ? "Задачи" : kind === "recipe" ? "Рецепт" : "Покупки", kind },
       });
       rememberList(created);
       setOpen(false);
       await navigate({
-        to: kind === "tasks" ? "/t/$id" : "/l/$id",
+        to: kind === "tasks" ? "/t/$id" : kind === "recipe" ? "/r/$id" : "/l/$id",
         params: { id: created.id },
       });
     } catch {
@@ -56,8 +57,25 @@ export function AppMenu() {
     }
   }
 
+  async function fromTemplate(templateId: string) {
+    if (pending) return;
+    setPending("recipe");
+    setNote("");
+    try {
+      const created = await createFromTemplate({ data: { templateId } });
+      if (!created) throw new Error("empty");
+      rememberList({ id: created.id, title: created.title, kind: created.kind });
+      setOpen(false);
+      await navigate({ to: "/r/$id", params: { id: created.id } });
+    } catch {
+      setNote("Не удалось создать.");
+      setPending(null);
+    }
+  }
+
   const shops = rows.filter((row) => row.kind === "shop");
   const tasks = rows.filter((row) => row.kind === "tasks");
+  const recipes = rows.filter((row) => row.kind === "recipe");
   const { light, toggleTheme } = useTheme(open);
 
   return (
@@ -116,6 +134,29 @@ export function AppMenu() {
                 pending={pending === "tasks"}
                 createLabel="Новый список задач"
               />
+              <Section
+                title="Рецепты"
+                empty="Рецептов пока нет."
+                rows={recipes}
+                path={path}
+                onPick={() => setOpen(false)}
+                onCreate={() => void make("recipe")}
+                pending={pending === "recipe"}
+                createLabel="Новый рецепт"
+              />
+              <div className="mb-6 flex flex-wrap gap-2">
+                {RECIPE_TEMPLATES.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    disabled={pending !== null}
+                    onClick={() => void fromTemplate(template.id)}
+                    className="h-10 rounded-full bg-surface px-3 text-sm text-fg disabled:opacity-60"
+                  >
+                    {template.title}
+                  </button>
+                ))}
+              </div>
               {note ? <p className="mt-3 text-sm text-accent">{note}</p> : null}
             </div>
           </aside>
@@ -168,9 +209,9 @@ function Section({
       {rows.length === 0 ? <p className="mt-2 text-sm text-muted">{empty}</p> : null}
       <ul className="mt-2 flex flex-col gap-2">
         {rows.map((row) => {
-          const to = row.kind === "tasks" ? "/t/$id" : "/l/$id";
+          const to = row.kind === "tasks" ? "/t/$id" : row.kind === "recipe" ? "/r/$id" : "/l/$id";
           const id = row.id;
-          const href = row.kind === "tasks" ? `/t/${id}` : `/l/${id}`;
+          const href = row.kind === "tasks" ? `/t/${id}` : row.kind === "recipe" ? `/r/${id}` : `/l/${id}`;
           const current = path === href;
           return (
             <li key={row.id}>
