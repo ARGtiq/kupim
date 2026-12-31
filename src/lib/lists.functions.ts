@@ -4,6 +4,8 @@ import { getSql, type Sql } from "@/lib/db";
 
 const ID_RE = /^[A-Za-z0-9_-]{8,32}$/;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])?$/;
+const SLUG_WRITE_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
+const RESERVED = new Set(["tasks", "task", "api", "kupim", "lists"]);
 const UNIT_SET = new Set(["шт", "кг", "г", "л", "мл", "уп"]);
 const AISLE_SET = new Set<string>(AISLES.map((aisle) => aisle.id));
 
@@ -87,6 +89,14 @@ function readName(value: unknown): string {
 
 function isKey(value: string): boolean {
   return ID_RE.test(value) || SLUG_RE.test(value);
+}
+
+function readSlug(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string") return null;
+  const slug = value.trim().toLowerCase().replace(/\s+/g, "-");
+  if (!SLUG_WRITE_RE.test(slug) || RESERVED.has(slug)) return null;
+  return slug;
 }
 
 function readTitle(value: unknown, fallback = "Покупки"): string {
@@ -197,11 +207,27 @@ export const listSummaries = createServerFn({ method: "GET" })
   .handler(async (): Promise<ListSummary[]> => []);
 
 export const setSlug = createServerFn({ method: "POST" })
-  .validator((input: unknown) => asRecord(input))
-  .handler(async (): Promise<{ ok: false; error: string }> => ({
-    ok: false,
-    error: "Используйте длинную приватную ссылку. Старые короткие ссылки сохраняются.",
-  }));
+  .validator((input: unknown): { id: string; slug: string } => {
+    const record = asRecord(input);
+    return { id: readId(record.id), slug: typeof record.slug === "string" ? record.slug : "" };
+  })
+  .handler(async ({ data }): Promise<{ ok: true; list: ListView } | { ok: false; error: string }> => {
+    const slug = readSlug(data.slug);
+    if (data.slug.trim() && !slug) {
+      return { ok: false, error: "Латиница, цифры и дефис, от 3 символов." };
+    }
+    const sql = await getSql();
+    if (slug) {
+      const taken = await sql<{ id: string }>`
+        select id from lists where (slug = ${slug} or id = ${slug}) and id <> ${data.id} limit 1
+      `;
+      if (taken[0]) return { ok: false, error: "Такая ссылка уже занята." };
+    }
+    await sql`update lists set slug = ${slug}, updated_at = now() where id = ${data.id}`;
+    const list = await loadList(sql, data.id);
+    if (!list) return { ok: false, error: "Список не найден." };
+    return { ok: true, list };
+  });
 
 export const addTask = createServerFn({ method: "POST" })
   .validator((input: unknown) => {

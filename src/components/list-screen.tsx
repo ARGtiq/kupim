@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Check, ChevronDown, Minus, Plus, Search, Share2, Trash2, X } from "lucide-react";
 import { AppMenu } from "@/components/app-menu";
-import { ShareSheet } from "@/components/share-sheet";
+import { ShareSheet, consumeShareReopen } from "@/components/share-sheet";
 import {
   AISLES,
   PRODUCTS,
@@ -104,6 +104,10 @@ export function ListScreen({ id, initial }: { id: string; initial: ListView | nu
   const titleFocus = useRef(false);
   const inflight = useRef(0);
   const writeSeq = useRef(0);
+
+  useEffect(() => {
+    if (consumeShareReopen()) setShareOpen(true);
+  }, []);
 
   useEffect(() => {
     if (data?.kind === "tasks") {

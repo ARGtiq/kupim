@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Check, ChevronDown, Plus, Share2, Trash2 } from "lucide-react";
 import { AppMenu } from "@/components/app-menu";
-import { ShareSheet } from "@/components/share-sheet";
+import { ShareSheet, consumeShareReopen } from "@/components/share-sheet";
 import {
   addTask,
   clearChecked,
@@ -32,6 +32,10 @@ export function TaskScreen({ id, initial }: { id: string; initial: ListView | nu
   const [note, setNote] = useState("");
   const titleFocus = useRef(false);
   const inflight = useRef(0);
+
+  useEffect(() => {
+    if (consumeShareReopen()) setShareOpen(true);
+  }, []);
 
   useEffect(() => {
     if (initial?.kind === "shop") {

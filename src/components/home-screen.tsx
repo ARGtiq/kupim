@@ -1,14 +1,33 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Check, ListTodo, Plus } from "lucide-react";
+import { Check, Link2, ListTodo, Plus } from "lucide-react";
 import { AppMenu } from "@/components/app-menu";
-import { createList } from "@/lib/lists.functions";
+import { createList, getList } from "@/lib/lists.functions";
 import { rememberList } from "@/lib/recent";
+
+function linkKey(raw: string): string {
+  const text = raw.trim();
+  if (!text) return "";
+  let path = text;
+  try {
+    path = new URL(text).pathname;
+  } catch {
+    path = text.split(/[?#]/)[0] ?? text;
+  }
+  const match = path.match(/\/[lt]\/([^/]+)/);
+  const key = match?.[1] ?? path.replace(/^\/+/, "").split("/")[0] ?? "";
+  try {
+    return decodeURIComponent(key);
+  } catch {
+    return key;
+  }
+}
 
 export function HomeScreen() {
   const navigate = useNavigate();
-  const [pending, setPending] = useState<"shop" | "tasks" | null>(null);
+  const [pending, setPending] = useState<"shop" | "tasks" | "link" | null>(null);
   const [note, setNote] = useState("");
+  const [link, setLink] = useState("");
 
   async function start(kind: "shop" | "tasks") {
     if (pending) return;
@@ -25,6 +44,33 @@ export function HomeScreen() {
       });
     } catch {
       setNote("Не удалось создать. Попробуйте ещё раз.");
+      setPending(null);
+    }
+  }
+
+  async function openLink() {
+    if (pending) return;
+    const key = linkKey(link);
+    if (!key) {
+      setNote("Вставьте ссылку на список.");
+      return;
+    }
+    setPending("link");
+    setNote("");
+    try {
+      const list = await getList({ data: { id: key } });
+      if (!list) {
+        setNote("Список по этой ссылке не найден.");
+        setPending(null);
+        return;
+      }
+      rememberList({ id: list.id, title: list.title, kind: list.kind });
+      await navigate({
+        to: list.kind === "tasks" ? "/t/$id" : "/l/$id",
+        params: { id: list.slug || list.id },
+      });
+    } catch {
+      setNote("Не удалось открыть. Проверьте связь.");
       setPending(null);
     }
   }
@@ -60,6 +106,43 @@ export function HomeScreen() {
         <ListTodo className="size-5" aria-hidden="true" />
         {pending === "tasks" ? "Создаём…" : "Новый список задач"}
       </button>
+      <form
+        className="mt-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void openLink();
+        }}
+      >
+        <label htmlFor="join-link" className="text-sm text-muted">
+          Добавить по ссылке
+        </label>
+        <div className="mt-2 flex gap-2">
+          <input
+            id="join-link"
+            value={link}
+            onChange={(event) => setLink(event.target.value)}
+            placeholder="https://…/l/…"
+            autoCapitalize="none"
+            autoCorrect="off"
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void openLink();
+              }
+            }}
+            className="h-14 min-w-0 flex-1 rounded-2xl border border-line bg-surface px-4 text-base text-fg outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => void openLink()}
+            disabled={pending !== null}
+            aria-label="Открыть список по ссылке"
+            className="flex h-14 w-14 items-center justify-center rounded-2xl bg-raised text-fg disabled:opacity-60"
+          >
+            <Link2 className="size-5" aria-hidden="true" />
+          </button>
+        </div>
+      </form>
       {note ? <p className="mt-3 text-sm text-accent">{note}</p> : null}
     </main>
   );
