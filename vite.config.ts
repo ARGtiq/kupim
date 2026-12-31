@@ -233,7 +233,7 @@ export default defineConfig(({ command, isPreview }) => ({
             // false, so removing this silently unwires /?install=1 on deploys.
             serverDir: "./server",
             hooks: {
-              compiled() {
+              async close() {
                 const dest = join(process.cwd(), ".vercel/output/functions/__server.func/_libs");
                 const src = join(process.cwd(), "node_modules/@electric-sql/pglite/dist");
                 if (!existsSync(dest)) return;
