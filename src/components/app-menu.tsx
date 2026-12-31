@@ -109,11 +109,18 @@ export function AppMenu() {
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="mb-6 flex h-12 w-full items-center justify-between rounded-2xl border border-line bg-surface px-3 text-base text-fg"
+                className="mb-2 flex h-12 w-full items-center justify-between rounded-2xl border border-line bg-surface px-3 text-base text-fg"
               >
                 <span>{light ? "Тёмная тема" : "Светлая тема"}</span>
                 {light ? <Moon className="size-4" aria-hidden="true" /> : <Sun className="size-4" aria-hidden="true" />}
               </button>
+              <Link
+                to="/secure"
+                onClick={() => setOpen(false)}
+                className="mb-6 flex min-h-12 items-center rounded-2xl border border-line bg-surface px-3 text-fg"
+              >
+                Защищённые списки
+              </Link>
               <Section
                 title="Покупки"
                 empty="Списков пока нет."

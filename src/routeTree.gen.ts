@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SecureRouteImport } from './routes/secure'
 import { Route as LIdRouteImport } from './routes/l/$id'
 import { Route as RIdRouteImport } from './routes/r/$id'
 import { Route as TIdRouteImport } from './routes/t/$id'
@@ -17,6 +18,11 @@ import { Route as TIdRouteImport } from './routes/t/$id'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SecureRoute = SecureRouteImport.update({
+  id: '/secure',
+  path: '/secure',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LIdRoute = LIdRouteImport.update({
@@ -37,12 +43,14 @@ const TIdRoute = TIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/secure': typeof SecureRoute
   '/l/$id': typeof LIdRoute
   '/r/$id': typeof RIdRoute
   '/t/$id': typeof TIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/secure': typeof SecureRoute
   '/l/$id': typeof LIdRoute
   '/r/$id': typeof RIdRoute
   '/t/$id': typeof TIdRoute
@@ -50,20 +58,22 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/secure': typeof SecureRoute
   '/l/$id': typeof LIdRoute
   '/r/$id': typeof RIdRoute
   '/t/$id': typeof TIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/l/$id' | '/r/$id' | '/t/$id'
+  fullPaths: '/' | '/secure' | '/l/$id' | '/r/$id' | '/t/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/l/$id' | '/r/$id' | '/t/$id'
-  id: '__root__' | '/' | '/l/$id' | '/r/$id' | '/t/$id'
+  to: '/' | '/secure' | '/l/$id' | '/r/$id' | '/t/$id'
+  id: '__root__' | '/' | '/secure' | '/l/$id' | '/r/$id' | '/t/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SecureRoute: typeof SecureRoute
   LIdRoute: typeof LIdRoute
   RIdRoute: typeof RIdRoute
   TIdRoute: typeof TIdRoute
@@ -76,6 +86,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/secure': {
+      id: '/secure'
+      path: '/secure'
+      fullPath: '/secure'
+      preLoaderRoute: typeof SecureRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/l/$id': {
@@ -104,6 +121,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SecureRoute: SecureRoute,
   LIdRoute: LIdRoute,
   RIdRoute: RIdRoute,
   TIdRoute: TIdRoute,
